@@ -733,7 +733,11 @@ func TestSandboxShellEnvBuffersAndSubprocessKill(t *testing.T) {
 		t.Error("ShutdownSignals() returned empty slice")
 	}
 
-	workDir := filepath.Join(t.TempDir(), "auto-work")
+	workBase := t.TempDir()
+	if evalBase, err := filepath.EvalSymlinks(workBase); err == nil {
+		workBase = evalBase
+	}
+	workDir := filepath.Join(workBase, "auto-work")
 	sh := NewSandboxShellWithConfig(SandboxShellConfig{
 		WorkDir:           workDir,
 		EnvPolicy:         EnvPolicyScrubCredentials,
