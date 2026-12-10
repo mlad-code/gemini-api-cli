@@ -16,13 +16,18 @@ The `gemini-api` CLI exposes every Gemini API resource as a shell subcommand. Co
 curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash
 ```
 
-Credentials resolve in order (first match wins): `--api-key` / `--access-token` flags, `GEMINI_API_KEY` / `GEMINI_ACCESS_TOKEN` env vars, the OS keychain, then `~/.config/gemini-api/config.yaml`.
+Credentials resolve in order (first match wins): `--api-key` / `--access-token` flags, `GEMINI_API_KEY` / `GEMINI_ACCESS_TOKEN` env vars, the OS keychain, `~/.config/gemini-api/config.yaml`, then Google Cloud Application Default Credentials (ADC) (`GOOGLE_APPLICATION_CREDENTIALS` or `~/.config/gcloud/application_default_credentials.json`).
 
 - Env var (agents and CI): `export GEMINI_API_KEY="..."`
 - Workstation key: `gemini-api configure --api-key "..."` saves to the OS keychain. Pass `--no-keyring` or `GEMINI_NO_KEYRING=1` on headless Linux to use `config.yaml`; `gemini-api auth logout` clears stored keys.
-- Active auth check: `gemini-api whoami` (add `-o json` for JSON) prints masked credentials and the winning source.
+- Google Cloud ADC (fallback): supports both `authorized_user` and `service_account` credentials via `Authorization: Bearer`. Authorize user ADC with the granular `generative-language` scopes:
+  ```sh
+  gcloud auth application-default login \
+    --scopes=https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/generative-language.retriever,https://www.googleapis.com/auth/generative-language.tuning,https://www.googleapis.com/auth/generative-language.peruserquota
+  ```
+- Active auth check: `gemini-api whoami` (add `-o json` for JSON) prints masked credentials and the winning source (`[adc]` when using ADC).
 
-> **The #1 auth trap:** an exported `GEMINI_API_KEY` overrides credentials stored in the keychain or `config.yaml`, billing whichever project that env var belongs to. Check `gemini-api whoami` to see which source won, or run `env -u GEMINI_API_KEY gemini-api ...` to ignore the env var.
+> **The #1 auth trap:** an exported `GEMINI_API_KEY` overrides credentials stored in the keychain, `config.yaml`, or ADC, billing whichever project that env var belongs to. Check `gemini-api whoami` to see which source won, or run `env -u GEMINI_API_KEY gemini-api ...` to ignore the env var.
 
 ## Command structure
 
