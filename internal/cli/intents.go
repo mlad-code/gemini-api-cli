@@ -67,7 +67,12 @@ func initIntentCmds(rootCmd *cobra.Command) error {
 		return err
 	}
 	if owner := findOwningCommand(rootCmd, "analyze"); owner == nil {
-		rootCmd.AddCommand(newCustomCmd("analyze", "Ask questions about images, audio, video, documents, text files, or YouTube URLs (gemini-4-hydrogen)", "", "understand"))
+		rootCmd.AddCommand(newCustomCmd("analyze", "Ask questions about images, audio, video, documents, text files, or YouTube URLs (gemini-4-neon)", "", "understand"))
+	} else {
+		owner.GroupID = "understand"
+	}
+	if owner := findOwningCommand(rootCmd, "decide"); owner == nil {
+		rootCmd.AddCommand(newCustomCmd("decide", "Ask yes/no, pick-one, and rating questions about text or media (gemini-decision-1)", "", "understand"))
 	} else {
 		owner.GroupID = "understand"
 	}
@@ -192,6 +197,7 @@ var intentDeclarationOrder = []intentOrderEntry{
 	{ParentPath: []string{}, Name: "auth"},
 	{ParentPath: []string{}, Name: "configure"},
 	{ParentPath: []string{}, Name: "credentials"},
+	{ParentPath: []string{}, Name: "decide"},
 	{ParentPath: []string{}, Name: "environments"},
 	{ParentPath: []string{}, Name: "files"},
 	{ParentPath: []string{}, Name: "generate"},

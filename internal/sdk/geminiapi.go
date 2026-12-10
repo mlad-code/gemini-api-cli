@@ -68,7 +68,7 @@ func Pointer[T any](v T) *T { return &v }
 //
 // Get started:
 //
-//	Set GEMINI_API_KEY, or run: gemini-api configure
+//	Run: gemini-api auth login (or set GEMINI_API_KEY / run: gemini-api configure)
 //	Then run a model or managed agent: gemini-api agent --help
 //	Add --dry-run to preview any API call without sending it.
 type GeminiAPI struct {
@@ -87,6 +87,7 @@ type GeminiAPI struct {
 	Agent *Agent
 	// Manage stored credentials (bearer tokens, OAuth2, environment variables) that agents inject into outgoing HTTP requests
 	Credentials *Credentials
+	Decisions   *Decisions
 	// Manage sandbox environments and inspect environment files
 	Environments *Environments
 	// Upload, list, inspect, register, and delete files (48-hour retention)
@@ -195,10 +196,10 @@ func WithTimeout(timeout time.Duration) SDKOption {
 // New creates a new instance of the SDK with the provided options
 func New(opts ...SDKOption) *GeminiAPI {
 	sdk := &GeminiAPI{
-		SDKVersion: "0.5.0",
+		SDKVersion: "0.5.1",
 		sdkConfiguration: config.SDKConfiguration{
-			UserAgent:         "speakeasy-sdk/go 0.5.0 internal v1beta google3/third_party/gemini_api_cli/internal/sdk",
-			SDKVersion:        "0.5.0",
+			UserAgent:         "speakeasy-sdk/go 0.5.1 internal v1beta google3/third_party/gemini_api_cli/internal/sdk",
+			SDKVersion:        "0.5.1",
 			GenVersion:        "internal",
 			OpenAPIDocVersion: "v1beta",
 			Globals:           globals.Globals{},
@@ -219,6 +220,7 @@ func New(opts ...SDKOption) *GeminiAPI {
 
 	sdk.Agent = newAgent(sdk, sdk.sdkConfiguration, sdk.hooks)
 	sdk.Credentials = newCredentials(sdk, sdk.sdkConfiguration, sdk.hooks)
+	sdk.Decisions = newDecisions(sdk, sdk.sdkConfiguration, sdk.hooks)
 	sdk.Environments = newEnvironments(sdk, sdk.sdkConfiguration, sdk.hooks)
 	sdk.Files = newFiles(sdk, sdk.sdkConfiguration, sdk.hooks)
 	sdk.Models = newModels(sdk, sdk.sdkConfiguration, sdk.hooks)

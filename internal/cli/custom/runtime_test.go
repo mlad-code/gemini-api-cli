@@ -126,9 +126,10 @@ func TestRegisterMountsRuntimeCommandsAsDynamic(t *testing.T) {
 	noopRunE := func(*cobra.Command, []string) error { return nil }
 	buildSkeleton := func() (*cobra.Command, *cobra.Command) {
 		root := &cobra.Command{Use: "gemini-api"}
-		for _, customName := range []string{"tts", "analyze", "transcribe"} {
+		for _, customName := range []string{"tts", "analyze", "decide", "transcribe"} {
 			root.AddCommand(&cobra.Command{Use: customName})
 		}
+		root.AddCommand(&cobra.Command{Use: "decisions"})
 
 		filesGroup := &cobra.Command{Use: "files"}
 		for _, leaf := range []string{"get", "delete"} {
@@ -172,6 +173,9 @@ func TestRegisterMountsRuntimeCommandsAsDynamic(t *testing.T) {
 		agentRun.Flags().String("body", "", "")
 		agentGroup.AddCommand(agentRun)
 		root.AddCommand(agentGroup)
+		authGroup := &cobra.Command{Use: "auth"}
+		authGroup.AddCommand(&cobra.Command{Use: "login", RunE: noopRunE})
+		root.AddCommand(authGroup)
 		return root, envsGroup
 	}
 
@@ -513,7 +517,7 @@ func TestEnvironmentsRuntimeCommandsFlagsDryRunAndExecution(t *testing.T) {
 						Events: []*envruntime.ServerEvent{{
 							SeqNum: 1,
 							Payload: &envruntime.EventPayload{
-								FunctionInvocation: &envruntime.FunctionInvocation{
+								FunctionCall: &envruntime.FunctionCallEvent{
 									CallID:    "c_bash",
 									Name:      "execute_bash",
 									Arguments: map[string]any{"command": "echo nope"},

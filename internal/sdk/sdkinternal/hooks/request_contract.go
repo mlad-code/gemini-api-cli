@@ -55,13 +55,23 @@ func consumeDryRunBodyDelta(ctx context.Context) int64 {
 }
 
 type apiHTTPError struct {
-	StatusCode  int
-	Body        string
-	RawResponse *http.Response
+	StatusCode    int
+	Body          string
+	RawResponse   *http.Response
+	Hints         []string
+	OmitTypeHints bool
 }
 
 func (e *apiHTTPError) Error() string {
 	return fmt.Sprintf("API error: Status %d\n%s", e.StatusCode, e.Body)
+}
+
+func (e *apiHTTPError) CLIHints() []string {
+	return e.Hints
+}
+
+func (e *apiHTTPError) CLIOmitTypeHints() bool {
+	return e.OmitTypeHints
 }
 
 type requestValidationError struct {

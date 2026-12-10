@@ -26,6 +26,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -162,7 +163,7 @@ func TestImageArtifactOutput(t *testing.T) {
 	if err := json.Unmarshal(<-requests, &sent); err != nil {
 		t.Fatalf("request body is not JSON: %v", err)
 	}
-	if sent.Model != "gemini-nano-banana-2.1" || sent.ResponseFormat.Type != "image" {
+	if sent.Model != "gemini-nano-banana-3" || sent.ResponseFormat.Type != "image" {
 		t.Errorf("request presets = %+v, want image model + image response format", sent)
 	}
 
@@ -241,7 +242,7 @@ func TestImageArtifactOutput(t *testing.T) {
 	if result.err != nil {
 		t.Fatalf("image --dry-run failed: %v\nstderr: %s", result.err, result.stderr)
 	}
-	if !strings.Contains(result.stderr, "[DRY-RUN]") || !strings.Contains(result.stderr, "gemini-nano-banana-2.1") {
+	if !strings.Contains(result.stderr, "[DRY-RUN]") || !strings.Contains(result.stderr, "gemini-nano-banana-3") {
 		t.Errorf("dry-run preview missing:\n%s", result.stderr)
 	}
 	if entries, _ := os.ReadDir(dryDir); len(entries) != 0 {
@@ -270,7 +271,7 @@ func TestImageConversationalEditingAndOutputFormat(t *testing.T) {
 		requests <- b
 		turn++
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"id":"int-turn-%d","object":"interaction","status":"completed","model":"gemini-nano-banana-2.1",`+
+		fmt.Fprintf(w, `{"id":"int-turn-%d","object":"interaction","status":"completed","model":"gemini-nano-banana-3",`+
 			`"steps":[{"type":"model_output","content":[{"type":"image","data":"%s","mime_type":"image/png"}]}]}`, turn, pngB64)
 	}))
 	defer server.Close()
@@ -317,7 +318,7 @@ func TestImageConversationalEditingAndOutputFormat(t *testing.T) {
 	if err := json.Unmarshal(<-requests, &sent1); err != nil {
 		t.Fatalf("turn 1 request body is not JSON: %v", err)
 	}
-	if sent1.Model != "gemini-nano-banana-2.1" || sent1.Input != "product shot, white bg" || sent1.Stream == nil || *sent1.Stream {
+	if sent1.Model != "gemini-nano-banana-3" || sent1.Input != "product shot, white bg" || sent1.Stream == nil || *sent1.Stream {
 		t.Errorf("turn 1 top-level fields = %+v", sent1)
 	}
 	if sent1.ResponseFormat.Type != "image" ||
@@ -743,6 +744,7 @@ func TestCommandInventory(t *testing.T) {
 
 	expected := []string{
 		`cmd "agent"`, `cmd "create"`, `cmd "delete"`, `cmd "get"`, `cmd "list"`,
+		`cmd "templates"`,
 		`cmd "run"`, `cmd "status"`, `cmd "cancel"`, `cmd "delete-interaction"`,
 		`cmd "triggers"`, `cmd "list-executions"`, `cmd "update"`,
 		`cmd "webhooks"`, `cmd "ping"`, `cmd "rotate-signing-secret"`,
@@ -758,7 +760,9 @@ func TestCommandInventory(t *testing.T) {
 		"agent run", "agent status", "agent delete-interaction", "agent cancel",
 		"webhooks create", "webhooks list", "webhooks get", "webhooks update",
 		"webhooks delete", "webhooks rotate-signing-secret", "webhooks ping",
-		"agent create", "agent list", "agent get", "agent delete",
+		"agent create", "agent list", "agent get", "agent update", "agent delete",
+		"agent templates create", "agent templates list", "agent templates get",
+		"agent templates update", "agent templates delete",
 		// "triggers create" is descoped: default injection adds stream/store
 		// into the embedded interaction template and the service rejects them.
 		"triggers list", "triggers get", "triggers update",
@@ -794,7 +798,7 @@ func TestRequestConstruction(t *testing.T) {
 		"agent", "list",
 		"--page-size", "7",
 		"--page-token", "current-token",
-		"--parent", "projects/example",
+		"--template", "video-agent@v1",
 	)
 	result := runCLI(t, t.TempDir(), nil, args...)
 	if result.err != nil {
@@ -813,7 +817,7 @@ func TestRequestConstruction(t *testing.T) {
 	for key, want := range map[string]string{
 		"page_size":  "7",
 		"page_token": "current-token",
-		"parent":     "projects%2Fexample",
+		"template":   "video-agent%40v1",
 	} {
 		if got := strings.Join(values[key], ","); got != want {
 			t.Errorf("query %s = %q, want %q (raw query %q)", key, got, want, request.query)
@@ -831,6 +835,50 @@ func TestRequestConstruction(t *testing.T) {
 	// stderr silent on success: the --all hint is human-mode only.
 	if result.stderr != "" {
 		t.Errorf("stderr = %q, want empty for successful JSON output", result.stderr)
+	}
+}
+
+func TestCreateTemplatedAgentOmitsBaseAgent(t *testing.T) {
+	type capturedCreate struct {
+		method string
+		path   string
+		body   []byte
+	}
+	captured := make(chan capturedCreate, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		captured <- capturedCreate{method: r.Method, path: r.URL.Path, body: body}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":"my-agent","template":"video-agent@v1"}`)
+	}))
+	defer server.Close()
+
+	args := append(baseArgs(server.URL),
+		"agent", "create",
+		"--id", "my-agent",
+		"--template", "video-agent@v1",
+	)
+	result := runCLI(t, t.TempDir(), nil, args...)
+	if result.err != nil {
+		t.Fatalf("agent create with --template failed: %v\nstderr: %s", result.err, result.stderr)
+	}
+
+	req := <-captured
+	if req.method != http.MethodPost || req.path != "/v1beta/agents" {
+		t.Errorf("request = %s %s, want POST /v1beta/agents", req.method, req.path)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(req.body, &payload); err != nil {
+		t.Fatalf("request body is not JSON: %v\n%s", err, req.body)
+	}
+	if _, hasBaseAgent := payload["base_agent"]; hasBaseAgent {
+		t.Errorf("templated agent create serialized base_agent in body: %s", req.body)
+	}
+	if got := payload["id"]; got != "my-agent" {
+		t.Errorf("payload id = %v, want my-agent", got)
+	}
+	if got := payload["template"]; got != "video-agent@v1" {
+		t.Errorf("payload template = %v, want video-agent@v1", got)
 	}
 }
 
@@ -1005,7 +1053,7 @@ func TestHelpJourney(t *testing.T) {
 	// exclusive --model / --agent flag sets; examples are runnable flag
 	// invocations, never one JSON-string flag.
 	for _, want := range []string{
-		`--model gemini-4-hydrogen`,
+		`--model gemini-4-neon`,
 		`--agent `,
 		`--background`,
 		"Model variant Flags:",
@@ -1040,7 +1088,7 @@ func TestModelsCatalogFromEnum(t *testing.T) {
 	if result.err != nil {
 		t.Fatalf("models failed: %v\nstderr: %s", result.err, result.stderr)
 	}
-	if !strings.Contains(result.stdout, "gemini-4-hydrogen (default)") {
+	if !strings.Contains(result.stdout, "gemini-4-neon (default)") {
 		t.Errorf("models does not mark the default model:\n%s", result.stdout)
 	}
 	if !strings.Contains(result.stdout, "gemini-pro-latest") {
@@ -1080,8 +1128,8 @@ func TestGenerateIntentCommand(t *testing.T) {
 	if err := json.Unmarshal(request.body, &sent); err != nil {
 		t.Fatalf("request body is not JSON: %v", err)
 	}
-	if sent.Model != "gemini-4-hydrogen" {
-		t.Errorf("model = %q, want schema default gemini-4-hydrogen", sent.Model)
+	if sent.Model != "gemini-4-neon" {
+		t.Errorf("model = %q, want schema default gemini-4-neon", sent.Model)
 	}
 	if sent.Input != "Explain concurrency in one sentence" {
 		t.Errorf("input = %q, want positional prompt", sent.Input)
@@ -1501,8 +1549,8 @@ func TestDefaultModelInjectedWhenNoSelector(t *testing.T) {
 	if err := json.Unmarshal(<-bodies, &sent); err != nil {
 		t.Fatalf("request body is not JSON: %v", err)
 	}
-	if sent.Model != "gemini-4-hydrogen" {
-		t.Errorf("model = %q, want default gemini-4-hydrogen injected", sent.Model)
+	if sent.Model != "gemini-4-neon" {
+		t.Errorf("model = %q, want default gemini-4-neon injected", sent.Model)
 	}
 	if sent.Input != "hello" {
 		t.Errorf("input = %q, want hello preserved", sent.Input)
@@ -1795,6 +1843,295 @@ func TestSingletonArrayInteractionError(t *testing.T) {
 				t.Errorf("error = %s, want the unwrapped inner error object", envelope.Error)
 			}
 		})
+	}
+}
+
+func TestEventStreamFramedInteractionError(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+		statusCode  int
+		stream      bool
+		frame       string
+		errorObject string
+		wantType    string
+		wantReason  string
+		wantMessage string
+		wantHint    string
+		command     []string
+	}{
+		{
+			name:        "labelled JSON on a streamed request",
+			contentType: "application/json",
+			statusCode:  http.StatusBadRequest,
+			stream:      true,
+			errorObject: `{"code":400,"message":"Processing mode is not supported for this model.","status":"INVALID_ARGUMENT"}`,
+			wantType:    "validation_error",
+			wantReason:  "INVALID_ARGUMENT",
+			wantMessage: "Processing mode is not supported for this model.",
+		},
+		{
+			name:        "labelled JSON on a unary request",
+			contentType: "application/json; charset=utf-8",
+			statusCode:  http.StatusBadRequest,
+			errorObject: `{"code":400,"message":"Processing mode is not supported for this model.","status":"INVALID_ARGUMENT"}`,
+			wantType:    "validation_error",
+			wantReason:  "INVALID_ARGUMENT",
+			wantMessage: "Processing mode is not supported for this model.",
+		},
+		{
+			name:        "labelled event stream on a streamed request",
+			contentType: "text/event-stream",
+			statusCode:  http.StatusBadRequest,
+			stream:      true,
+			errorObject: `{"code":400,"message":"Processing mode is not supported for this model.","status":"INVALID_ARGUMENT"}`,
+			wantType:    "validation_error",
+			wantReason:  "INVALID_ARGUMENT",
+			wantMessage: "Processing mode is not supported for this model.",
+		},
+		{
+			name:        "labelled event stream on a unary request",
+			contentType: "text/event-stream",
+			statusCode:  http.StatusBadRequest,
+			errorObject: `{"code":400,"message":"Processing mode is not supported for this model.","status":"INVALID_ARGUMENT"}`,
+			wantType:    "validation_error",
+			wantReason:  "INVALID_ARGUMENT",
+			wantMessage: "Processing mode is not supported for this model.",
+		},
+		{
+			name:        "server error",
+			contentType: "text/event-stream",
+			statusCode:  http.StatusServiceUnavailable,
+			stream:      true,
+			errorObject: `{"code":503,"message":"temporary interaction failure","status":"UNAVAILABLE"}`,
+			wantType:    "server_error",
+			wantReason:  "UNAVAILABLE",
+			wantMessage: "temporary interaction failure",
+		},
+		{
+			name:        "ErrorEvent labelled JSON on a streamed request",
+			contentType: "application/json",
+			statusCode:  http.StatusBadRequest,
+			stream:      true,
+			frame:       "event: error\ndata: {\"event_type\":\"error\",\"error\":{\"code\":\"bad_request\",\"message\":\"Processing mode is not supported for this model.\"}}\n\n",
+			errorObject: `{"code":"bad_request","message":"Processing mode is not supported for this model."}`,
+			wantType:    "validation_error",
+			wantMessage: "Processing mode is not supported for this model.",
+		},
+		{
+			name:        "rate_limited ErrorEvent labelled JSON",
+			contentType: "application/json",
+			statusCode:  http.StatusTooManyRequests,
+			stream:      true,
+			frame:       "event: error\ndata: {\"event_type\":\"error\",\"error\":{\"code\":\"rate_limited\",\"message\":\"Too many requests.\"}}\n\n",
+			errorObject: `{"code":"rate_limited","message":"Too many requests."}`,
+			wantType:    "rate_limit_error",
+			wantMessage: "Too many requests.",
+		},
+		{
+			name:        "ErrorEvent with event_id and done sentinel",
+			contentType: "text/event-stream",
+			statusCode:  http.StatusServiceUnavailable,
+			stream:      true,
+			frame:       "event: error\ndata: {\"event_type\":\"error\",\"event_id\":\"evt_1\",\"error\":{\"code\":\"overloaded\",\"message\":\"Model overloaded.\"}}\n\ndata: [DONE]\n\n",
+			errorObject: `{"code":"overloaded","message":"Model overloaded."}`,
+			wantType:    "server_error",
+			wantMessage: "Model overloaded.",
+		},
+		{
+			name:        "singleton array inside a frame",
+			contentType: "text/event-stream",
+			statusCode:  http.StatusForbidden,
+			stream:      true,
+			frame:       "data: [{\"error\":{\"code\":403,\"message\":\"denied\",\"status\":\"PERMISSION_DENIED\"}}]\n\n",
+			errorObject: `{"code":403,"message":"denied","status":"PERMISSION_DENIED"}`,
+			wantType:    "authorization_error",
+			wantReason:  "PERMISSION_DENIED",
+			wantMessage: "denied",
+		},
+		{
+			name:        "unframed JSON labelled event stream",
+			contentType: "text/event-stream",
+			statusCode:  http.StatusBadRequest,
+			stream:      true,
+			frame:       `{"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}}`,
+			errorObject: `{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}`,
+			wantType:    "validation_error",
+			wantReason:  "INVALID_ARGUMENT",
+			wantMessage: "Request contains an invalid argument.",
+		},
+		{
+			name:        "streamed status of an existing interaction",
+			contentType: "application/json; charset=UTF-8",
+			statusCode:  http.StatusBadRequest,
+			frame:       "event: error\ndata: {\"error\":{\"message\":\"Interaction is not streamable.\",\"code\":\"invalid_request\"},\"event_type\":\"error\"}\n\n",
+			errorObject: `{"code":"invalid_request","message":"Interaction is not streamable."}`,
+			wantType:    "validation_error",
+			wantMessage: "Interaction is not streamable.",
+			command:     []string{"agent", "status", "interaction-1", "--stream"},
+		},
+		{
+			name:        "agentic video rejected for the model",
+			contentType: "application/json; charset=UTF-8",
+			statusCode:  http.StatusBadRequest,
+			stream:      true,
+			frame:       "event: error\ndata: {\"error\":{\"message\":\"Agentic video processing is not enabled for this model\",\"code\":\"invalid_request\"},\"event_type\":\"error\"}\n\n",
+			errorObject: `{"code":"invalid_request","message":"Agentic video processing is not enabled for this model"}`,
+			wantType:    "validation_error",
+			wantMessage: "Agentic video processing is not enabled for this model",
+			wantHint:    "Choose a model that supports agentic video processing; see https://aistudio.google.com/docs/video-understanding",
+		},
+		{
+			name:        "agentic video rejected for the API version",
+			contentType: "text/event-stream",
+			statusCode:  http.StatusBadRequest,
+			stream:      true,
+			frame:       "event: error\ndata: {\"error\":{\"message\":\"AGENTIC video processing is not enabled for API version v1\",\"code\":\"invalid_request\"},\"event_type\":\"error\"}\n\n",
+			errorObject: `{"code":"invalid_request","message":"AGENTIC video processing is not enabled for API version v1"}`,
+			wantType:    "validation_error",
+			wantMessage: "AGENTIC video processing is not enabled for API version v1",
+			wantHint:    "Agentic video processing is not available on this API version; retry with --api-version v1beta",
+		},
+		{
+			name:        "agentic video rejected in an unframed JSON body",
+			contentType: "application/json",
+			statusCode:  http.StatusBadRequest,
+			frame:       `{"error":{"code":400,"message":"Agentic video processing is not enabled for this model","status":"INVALID_ARGUMENT"}}`,
+			errorObject: `{"code":400,"message":"Agentic video processing is not enabled for this model","status":"INVALID_ARGUMENT"}`,
+			wantType:    "validation_error",
+			wantReason:  "INVALID_ARGUMENT",
+			wantMessage: "Agentic video processing is not enabled for this model",
+			wantHint:    "Choose a model that supports agentic video processing; see https://aistudio.google.com/docs/video-understanding",
+		},
+		{
+			name:        "agentic video message on a server error",
+			contentType: "application/json",
+			statusCode:  http.StatusInternalServerError,
+			stream:      true,
+			frame:       "event: error\ndata: {\"error\":{\"message\":\"Agentic video processing is not enabled for this model\",\"code\":\"internal\"},\"event_type\":\"error\"}\n\n",
+			errorObject: `{"code":"internal","message":"Agentic video processing is not enabled for this model"}`,
+			wantType:    "server_error",
+			wantMessage: "Agentic video processing is not enabled for this model",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.Header().Set("Content-Type", tt.contentType)
+				w.WriteHeader(tt.statusCode)
+				if tt.frame != "" {
+					fmt.Fprint(w, tt.frame)
+					return
+				}
+				fmt.Fprintf(w, "event: error\ndata: {\"error\":%s}\n\n", tt.errorObject)
+			}))
+			defer server.Close()
+
+			command := tt.command
+			if command == nil {
+				command = []string{"agent", "run", "--body", fmt.Sprintf(`{"model":"gemini-test","input":"hello","stream":%t}`, tt.stream)}
+			}
+			result := runCLI(t, t.TempDir(), nil, append([]string{
+				"--server-url", server.URL,
+				"--api-version", "v1beta",
+				"--access-token", "test",
+				"--no-interactive",
+				"--output-format", "json",
+				"--color", "never",
+				"--agent-mode",
+			}, command...)...)
+			if result.err == nil {
+				t.Fatalf("interaction create succeeded for HTTP %d\nstdout: %s", tt.statusCode, result.stdout)
+			}
+			if got := requests.Load(); got != 1 {
+				t.Errorf("request count = %d, want 1", got)
+			}
+			if result.stdout != "" {
+				t.Errorf("failure wrote stdout: %s", result.stdout)
+			}
+
+			var envelope struct {
+				ErrorType   string          `json:"error_type"`
+				ErrorReason string          `json:"error_reason"`
+				Message     string          `json:"message"`
+				StatusCode  int             `json:"status_code"`
+				Error       json.RawMessage `json:"error"`
+				Hints       []string        `json:"hints"`
+			}
+			if err := json.Unmarshal([]byte(result.stderr), &envelope); err != nil {
+				t.Fatalf("stderr is not one JSON document: %v\n%s", err, result.stderr)
+			}
+			if envelope.ErrorType != tt.wantType {
+				t.Errorf("error_type = %q, want %q", envelope.ErrorType, tt.wantType)
+			}
+			if envelope.ErrorReason != tt.wantReason {
+				t.Errorf("error_reason = %q, want %q", envelope.ErrorReason, tt.wantReason)
+			}
+			if envelope.Message != tt.wantMessage {
+				t.Errorf("message = %q, want %q", envelope.Message, tt.wantMessage)
+			}
+			if envelope.StatusCode != tt.statusCode {
+				t.Errorf("status_code = %d, want %d", envelope.StatusCode, tt.statusCode)
+			}
+			var compactError bytes.Buffer
+			if len(envelope.Error) == 0 || json.Compact(&compactError, envelope.Error) != nil || compactError.String() != tt.errorObject {
+				t.Errorf("error = %s, want the unframed error object %s", envelope.Error, tt.errorObject)
+			}
+			var agenticVideoHints []string
+			for _, hint := range envelope.Hints {
+				if strings.Contains(strings.ToLower(hint), "agentic video") {
+					agenticVideoHints = append(agenticVideoHints, hint)
+				}
+			}
+			if tt.wantHint == "" && len(agenticVideoHints) != 0 {
+				t.Errorf("hints = %q, want no agentic video hint", envelope.Hints)
+			}
+			if tt.wantHint != "" && !slices.Equal(agenticVideoHints, []string{tt.wantHint}) {
+				t.Errorf("agentic video hints = %q, want only %q", agenticVideoHints, tt.wantHint)
+			}
+		})
+	}
+}
+
+func TestEventStreamFramedInteractionErrorPrettyOutput(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=UTF-8")
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, "event: error\ndata: {\"error\":{\"message\":\"Agentic video processing is not enabled for this model\",\"code\":\"invalid_request\"},\"event_type\":\"error\"}\n\n")
+	}))
+	defer server.Close()
+
+	result := runCLI(t, t.TempDir(), nil,
+		"--server-url", server.URL,
+		"--api-version", "v1beta",
+		"--access-token", "test",
+		"--no-interactive",
+		"--color", "never",
+		"generate", "hello", "--stream",
+	)
+	if result.err == nil {
+		t.Fatalf("generate succeeded for HTTP 400\nstdout: %s", result.stdout)
+	}
+	if result.stdout != "" {
+		t.Errorf("failure wrote stdout: %s", result.stdout)
+	}
+
+	const want = `Error (validation_error): Agentic video processing is not enabled for this model
+HTTP status: 400
+Fix:
+  - Use --dry-run to preview the request and check parameters
+  - Run the command with --help for runnable examples, or --usage for the machine-readable surface
+  - Choose a model that supports agentic video processing; see https://aistudio.google.com/docs/video-understanding
+Details:
+  {
+    "code": "invalid_request"
+  }
+`
+	if result.stderr != want {
+		t.Errorf("stderr = %q, want %q", result.stderr, want)
 	}
 }
 

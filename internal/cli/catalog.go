@@ -77,14 +77,15 @@ func newModelsCatalogCmd() *cobra.Command {
 				{"value": "gemini-3.8-flash", "description": "Gemini 3.8 Flash - Our most intelligent Flash model, engineered for long-horizon software engineering, autonomous agents, and complex enterprise workflows.", "default": false, "group": "Gemini"},
 				{"value": "gemini-4-argon", "description": "Gemini 4 Argon - Our new frontier model, built to solve the hardest problems with depth and precision across real-world software engineering and knowledge work.", "default": false, "group": "Gemini"},
 				{"value": "gemini-4-carbon", "description": "Gemini 4 Carbon - Our most capable reasoning model, built for sustained agentic coding, multimodal knowledge work, scientific discovery, and cybersecurity defense.", "default": false, "group": "Gemini"},
-				{"value": "gemini-4-hydrogen", "description": "Gemini 4 Hydrogen - A model with frontier-level intelligence, built for fast, dependable execution across coding, agentic workflows, and multimodal knowledge work.", "default": true, "group": "Gemini"},
-				{"value": "gemini-4-neon", "description": "Gemini 4 Neon - Frontier-level intelligence with fast end-to-end task completion across complex software engineering, analytical, and science workflows.", "default": false, "group": "Gemini"},
+				{"value": "gemini-4-hydrogen", "description": "Gemini 4 Hydrogen - A model with frontier-level intelligence, built for fast, dependable execution across coding, agentic workflows, and multimodal knowledge work.", "default": false, "group": "Gemini"},
+				{"value": "gemini-4-neon", "description": "Gemini 4 Neon - Frontier-level intelligence with fast end-to-end task completion across complex software engineering, analytical, and science workflows.", "default": true, "group": "Gemini"},
 				{"value": "gemini-2.5-flash-image", "description": "Our native image generation model, optimized for speed, flexibility, and contextual understanding. Text input and output is priced the same as 2.5 Flash.", "default": false, "group": "Image"},
 				{"value": "gemini-3.1-flash-lite-image", "description": "Gemini 3.1 Flash Lite Image.", "default": false, "group": "Image"},
 				{"value": "gemini-3-pro-image", "description": "Gemini 3 Pro Image", "default": false, "group": "Image"},
 				{"value": "nano-banana-pro-preview", "description": "Gemini 3 Pro Image Preview", "default": false, "group": "Image"},
 				{"value": "gemini-3.1-flash-image", "description": "Gemini 3.1 Flash Image.", "default": false, "group": "Image"},
-				{"value": "gemini-nano-banana-2.1", "description": "Gemini Nano Banana 2.1.", "default": false, "default_for": []string{"image"}, "group": "Image"},
+				{"value": "gemini-nano-banana-2.1", "description": "Gemini Nano Banana 2.1.", "default": false, "group": "Image"},
+				{"value": "gemini-nano-banana-3", "description": "Gemini Nano Banana 3.", "default": false, "default_for": []string{"image"}, "group": "Image"},
 				{"value": "gemini-3.1-flash-tts-preview", "description": "Gemini 3.1 Flash TTS: Powerful, low-latency speech generation. Enjoy natural outputs, steerable prompts, and new expressive audio tags for precise narration control.", "default": false, "group": "Speech"},
 				{"value": "gemini-3.8-flash-tts", "description": "Gemini 3.8 Flash TTS - Flagship TTS model for Voice Design and dual-speaker screenplay control. Prompt custom vocal personas, direct line-by-line delivery, and add vocal bursts.", "default": false, "group": "Speech"},
 				{"value": "gemini-3.8-flash-lite-tts", "description": "Gemini 3.8 Flash Lite TTS - High-speed and cost-efficient, ideal for rapid dubbing, media localization, and high-throughput voice agents. Direct replacement for gemini-3.1-flash-tts-preview.", "default": false, "group": "Speech"},
@@ -124,8 +125,8 @@ func newModelsCatalogCmd() *cobra.Command {
 			fmt.Fprintf(out, "  %-42s %s\n", "gemini-3.8-flash", "Gemini 3.8 Flash - Our most intelligent Flash model, engineered for long-horizon software engineering, autonomous agents, and complex enterprise workflows.")
 			fmt.Fprintf(out, "  %-42s %s\n", "gemini-4-argon", "Gemini 4 Argon - Our new frontier model, built to solve the hardest problems with depth and precision across real-world software engineering and knowledge work.")
 			fmt.Fprintf(out, "  %-42s %s\n", "gemini-4-carbon", "Gemini 4 Carbon - Our most capable reasoning model, built for sustained agentic coding, multimodal knowledge work, scientific discovery, and cybersecurity defense.")
-			fmt.Fprintf(out, "  %-42s %s\n", "gemini-4-hydrogen (default)", "Gemini 4 Hydrogen - A model with frontier-level intelligence, built for fast, dependable execution across coding, agentic workflows, and multimodal knowledge work.")
-			fmt.Fprintf(out, "  %-42s %s\n", "gemini-4-neon", "Gemini 4 Neon - Frontier-level intelligence with fast end-to-end task completion across complex software engineering, analytical, and science workflows.")
+			fmt.Fprintf(out, "  %-42s %s\n", "gemini-4-hydrogen", "Gemini 4 Hydrogen - A model with frontier-level intelligence, built for fast, dependable execution across coding, agentic workflows, and multimodal knowledge work.")
+			fmt.Fprintf(out, "  %-42s %s\n", "gemini-4-neon (default)", "Gemini 4 Neon - Frontier-level intelligence with fast end-to-end task completion across complex software engineering, analytical, and science workflows.")
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, "Image:")
 			fmt.Fprintf(out, "  %-42s %s\n", "gemini-2.5-flash-image", "Our native image generation model, optimized for speed, flexibility, and contextual understanding. Text input and output is priced the same as 2.5 Flash.")
@@ -133,7 +134,8 @@ func newModelsCatalogCmd() *cobra.Command {
 			fmt.Fprintf(out, "  %-42s %s\n", "gemini-3-pro-image", "Gemini 3 Pro Image")
 			fmt.Fprintf(out, "  %-42s %s\n", "nano-banana-pro-preview", "Gemini 3 Pro Image Preview")
 			fmt.Fprintf(out, "  %-42s %s\n", "gemini-3.1-flash-image", "Gemini 3.1 Flash Image.")
-			fmt.Fprintf(out, "  %-42s %s\n", "gemini-nano-banana-2.1 (default: image)", "Gemini Nano Banana 2.1.")
+			fmt.Fprintf(out, "  %-42s %s\n", "gemini-nano-banana-2.1", "Gemini Nano Banana 2.1.")
+			fmt.Fprintf(out, "  %-42s %s\n", "gemini-nano-banana-3 (default: image)", "Gemini Nano Banana 3.")
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, "Speech:")
 			fmt.Fprintf(out, "  %-42s %s\n", "gemini-3.1-flash-tts-preview", "Gemini 3.1 Flash TTS: Powerful, low-latency speech generation. Enjoy natural outputs, steerable prompts, and new expressive audio tags for precise narration control.")

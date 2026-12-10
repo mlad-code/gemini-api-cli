@@ -80,13 +80,19 @@ Download prebuilt archives for macOS, Linux, and Windows from [GitHub Releases](
 
 #### Option A: Gemini API key
 
-Create an API key in Google AI Studio (see the [Gemini API key docs](https://aistudio.google.com/docs/api-key)) and make it available to your shell or your agent's subprocess environment:
+Get a Gemini API key in Google AI Studio, verify it, and save it to your OS keychain (macOS Keychain, Linux Secret Service, or Windows Credential Manager; falls back to `~/.config/gemini-api/config.yaml`):
+
+```bash
+gemini-api auth login
+```
+
+Or create an API key at [aistudio.google.com/api-keys](https://aistudio.google.com/api-keys) (see the [Gemini API key docs](https://aistudio.google.com/docs/api-key)) and make it available to your shell, CI job, or agent's subprocess environment:
 
 ```bash
 export GEMINI_API_KEY="YOUR_API_KEY"
 ```
 
-> **Workstation tip:** To persist your key in your OS keychain (macOS Keychain, Linux Secret Service, or Windows Credential Manager) or `~/.config/gemini-api/config.yaml`, run `gemini-api configure --api-key "YOUR_API_KEY"` or open the interactive form with `gemini-api configure --interactive`. Check your active configuration and credential source at any time with `gemini-api whoami`.
+> **Workstation tip:** To store an existing credential directly, run `gemini-api auth login --api-key "YOUR_API_KEY"` (or `--access-token`), or configure both credentials and global settings with `gemini-api configure --interactive`. Check your active configuration and credential source at any time with `gemini-api whoami`.
 
 #### Option B: Google Cloud Application Default Credentials (ADC)
 
@@ -101,11 +107,12 @@ gcloud auth application-default login \
 
 > **Why these specific scopes?** Google's OAuth token endpoint rejects the umbrella `https://www.googleapis.com/auth/generative-language` scope with `invalid_scope` during `gcloud auth application-default login`, whereas requesting the three granular scopes (`generative-language.retriever`, `generative-language.tuning`, and `generative-language.peruserquota`) together with `cloud-platform` succeeds. When using a service account key via `GOOGLE_APPLICATION_CREDENTIALS`, `gemini-api` automatically requests these four scopes when minting the OAuth2 bearer token.
 
-Verify your active credential source (`[adc]` when using Application Default Credentials) and test your setup locally with `--dry-run` (no network call), then remove `--dry-run` to call the API:
+Verify your active credential source (`[adc]` when using Application Default Credentials) and test your setup locally with `--dry-run` (no network call), then remove `--dry-run` to call the API. On the Free Tier, pass `-m gemini-4-hydrogen`; the default `gemini-4-neon` model and image, video, and music commands require a Paid API key ([add billing](https://aistudio.google.com/spend)):
 
 ```bash
 gemini-api whoami
 gemini-api generate "Hello from my agent" --dry-run
+gemini-api generate -m gemini-4-hydrogen "Hello from my agent"
 gemini-api generate "Hello from my agent"
 ```
 
@@ -154,19 +161,20 @@ Run `gemini-api --help` to see all top-level commands, or `gemini-api <command> 
 
 | Category | Command | Subcommands / Key Flags | Description & default model |
 |---|---|---|---|
-| **Create** | `gemini-api generate` | `-m`, `-i/--input`, `--stdin`, `--system`, `--stream=false`, `--body` | Text and multimodal generation (`gemini-4-hydrogen`) |
-| | `gemini-api image` | `-m`, `-i/--input`, `--stdin`, `--out`, `--body` | Generate or edit images (`gemini-nano-banana-2.1`) |
+| **Create** | `gemini-api generate` | `-m`, `-i/--input`, `--stdin`, `--system`, `--stream=false`, `--body` | Text and multimodal generation (`gemini-4-neon`) |
+| | `gemini-api image` | `-m`, `-i/--input`, `--input-resolution`, `--mask`, `--background`, `--task`, `--image-size` *(1K..8K or WxH)*, `--aspect-ratio`, `--output-mime-type`, `--thinking-level`, `--search`, `--stdin`, `--out`, `--body` | Generate, edit, decompose, or upscale images (`gemini-nano-banana-3`) |
 | | `gemini-api tts` | `-f/--file`, `--stdin`, `--voice`, `--voice-prompt`, `--style`, `--multi-speaker`, `--out` | Text-to-speech audio generation (`gemini-3.8-flash-tts`) |
 | | `gemini-api music` | `-m`, `-f/--file`, `--stdin`, `--out`, `--body` | Music generation (`lyria-3.5`) |
 | | `gemini-api video` | `-m`, `-i/--input`, `--stdin`, `--async`, `--out`, `--body` | Conversational video generation and editing (`gemini-omni-1.2-flash`) |
-| **Understand** | `gemini-api analyze` | `-i/--input` *(repeatable)*, `--stdin`, `--system`, `-m` | Ask questions about PDFs, images, audio, video, CSV/text files, or YouTube URLs (`gemini-4-hydrogen`) |
+| **Understand** | `gemini-api analyze` | `-i/--input` *(repeatable)*, `--stdin`, `--system`, `-m` | Ask questions about PDFs, images, audio, video, CSV/text files, or YouTube URLs (`gemini-4-neon`) |
+| | `gemini-api decide` | `-i/--input` *(repeatable)*, `--stdin`, `--mime-type`, `--body`, `--schema`, `-m` | Ask yes/no, pick-one, and rating questions about text or media and return calibrated probabilities (`gemini-decision-1`) |
 | | `gemini-api transcribe` | `-i/--input` *(repeatable)*, `--format` (`md`, `text`, `json`, `srt`), `--out` | Transcribe audio or video to Markdown (`md`), plain text (`text`), JSON (`json`), or SRT captions (`srt`) (`gemini-3.5-transcribe`) |
 | **Manage** | `gemini-api agent` | `run`, `status`, `cancel`, `delete-interaction`, `create`, `list`, `get`, `delete` | Run interactions with models or managed agents (`run`, `status`, `cancel`) and manage agent definitions |
 | | `gemini-api files` | `upload`, `list`, `get`, `generated-files-list`, `register`, `delete` | Upload, list, inspect, register, and delete files via the Files API (48-hour retention) |
 | | `gemini-api models` | *(bare catalog)*, `list` (`--all`), `get` | View the offline model catalog, or query live API models (`list`, `get`) |
 | | `gemini-api voices` | `create`, `list` (`--all`), `get`, `delete` | Design, replicate, list, inspect, and delete custom voices |
 | | `gemini-api configure` | `--api-key`, `--interactive`, `--output-format` | Configure authentication, global parameters, and persistent preferences |
-| | `gemini-api auth` / `whoami` | `auth login`, `auth whoami`, `auth logout` | Manage stored credentials (`auth`) or inspect active authentication and configuration (`whoami`) |
+| | `gemini-api auth` / `whoami` | `auth login`, `auth whoami`, `auth logout` | Get and save an API key (`auth login`), manage stored credentials (`auth`), or inspect active configuration (`whoami`) |
 | | `gemini-api install-skill` | `--agent` *(repeatable, or `all`)*, `--global`, `--dry-run` | Install the embedded `gemini-api-cli` agent skill for Antigravity and other coding agents |
 | **Advanced** | `gemini-api environments` | `create`, `list`, `get`, `delete`, `files` (`list`, `upload`, `download`), `connect`, `poll`, `serve` | Manage sandbox environments, upload/list/download environment files, or run [self-hosted environments](docs/self-hosted/README.md) |
 | | `gemini-api credentials` | `create`, `list`, `get`, `update`, `delete` | Manage stored server-side credentials for managed agents |
@@ -236,11 +244,15 @@ Assistants like OpenClaw or Hermes can turn documents, media files, and YouTube 
 gemini-api analyze --input product-brief.pdf "What should we build first, and why?" > plan.md
 gemini-api analyze --input before.png --input after.png "Summarize the visual design changes"
 
+# Evaluate yes/no, pick-one, or rating questions with calibrated probabilities
+gemini-api decide -i doorstep.jpg "Is a package clearly visible?" -o json
+gemini-api decide -i ticket.txt --body @route.json --jq '.answers.route.choice'
+
 # Transcribe audio or video (valid formats: md, text, json, srt)
 gemini-api transcribe --input interview.mp4 --format srt --out interview.srt
 ```
 
-For larger media files (over ~14 MB raw / 20 MB base64-encoded), upload once with `files upload --wait` and reuse the returned `files/<id>` URI across `analyze`, `transcribe`, `generate`, `image`, `video`, or `agent run`:
+For larger media files (over ~14 MB raw / 20 MB base64-encoded), upload once with `files upload --wait` and reuse the returned `files/<id>` URI across `analyze`, `decide`, `transcribe`, `generate`, `image`, `video`, or `agent run`:
 
 <!-- readme-examples: skip (needs local file and uploaded file URI) -->
 ```bash
@@ -278,10 +290,10 @@ gemini-api models
 
 # Query all live models available to your API key (--all auto-paginates across pages)
 gemini-api models list --all
-gemini-api models get gemini-4-hydrogen
+gemini-api models get gemini-4-neon
 
 # Run a prompt with a specific model
-gemini-api generate "Review this approach: cache immutable responses by content hash" --model gemini-4-hydrogen
+gemini-api generate "Review this approach: cache immutable responses by content hash" --model gemini-4-neon
 ```
 
 ---
@@ -296,17 +308,18 @@ First, inspect the schema for `image`:
 gemini-api image --schema > image-schema.json
 ```
 
-Next, create `hero-image.json` to select `gemini-nano-banana-2.1`, request a `16:9` image at `2K` size (`image_size`: `"512"`, `"1K"`, `"2K"`, or `"4K"`), and disable server-side interaction storage (`"store": false`):
+Next, create `hero-image.json` to select `gemini-nano-banana-3`, request a `16:9` PNG image at `2K` size (`image_size`: `"1K"`, `"2K"`, `"4K"`, or `"8K"`; `background`: `"auto"`, `"transparent"`, or `"opaque"`), and disable server-side interaction storage (`"store": false`):
 
 ```bash
 cat > hero-image.json <<'JSON'
 {
-  "model": "gemini-nano-banana-2.1",
+  "model": "gemini-nano-banana-3",
   "input": "A friendly robot mascot in a sunlit workshop, composed on the right with uncluttered space on the left for a landing page headline. No text or watermark.",
   "response_format": {
     "type": "image",
     "aspect_ratio": "16:9",
-    "image_size": "2K"
+    "image_size": "2K",
+    "mime_type": "image/png"
   },
   "store": false,
   "stream": false
@@ -334,7 +347,7 @@ With `--output-format json`, the CLI writes the image to disk and returns struct
 }
 ```
 
-`--out` controls the local file destination; `response_format` controls what the model generates (pass `--raw-response` instead of `--out` if you want the full raw API response envelope). The same `--schema` to `--body` workflow applies to `gemini-api agent run` and other commands when configuring `system_instruction`, `tools`, structured JSON `response_format.schema`, or stateful multi-turn continuations via `previous_interaction_id`:
+`--out` controls the local file destination; `response_format` controls what the model generates (pass `--raw-response` instead of `--out` if you want the full raw API response envelope). When `image` returns multiple outputs—such as decomposed layers, multi-object cutouts, multi-image `--task upscale`, or `--task svg_layering` (`<stem>.svg` plus `<stem>-preview.<ext>`)—it writes every file in order, prints one path per line, and includes `paths`, `artifacts`, and `count` in the structured envelope (with `path` pointing to the first/primary file, and optional `citations`/`text` when Search grounding or interleaved text is returned). The same `--schema` to `--body` workflow applies to `gemini-api agent run` and other commands when configuring `system_instruction`, `tools`, structured JSON `response_format.schema`, or stateful multi-turn continuations via `previous_interaction_id`:
 
 <!-- readme-examples: skip (uses shell variable from previous turn) -->
 ```bash

@@ -26,6 +26,7 @@ import (
 	"github.com/google-gemini/gemini-api-cli/internal/cli/agent"
 	"github.com/google-gemini/gemini-api-cli/internal/cli/credentials"
 	"github.com/google-gemini/gemini-api-cli/internal/cli/custom"
+	"github.com/google-gemini/gemini-api-cli/internal/cli/decisions"
 	"github.com/google-gemini/gemini-api-cli/internal/cli/environments"
 	"github.com/google-gemini/gemini-api-cli/internal/cli/files"
 	"github.com/google-gemini/gemini-api-cli/internal/cli/models"
@@ -57,7 +58,7 @@ func NewRootCommand() (*cobra.Command, error) {
 	rootCmd := &cobra.Command{
 		Use:           "gemini-api",
 		Short:         "Gemini API: Use the Gemini Interactions API and managed-agent platform from the command line",
-		Long:          "Gemini API: Use the Gemini Interactions API and managed-agent platform from the command line.\n\nGet started:\n  Set GEMINI_API_KEY, or run: gemini-api configure\n  Then run a model or managed agent: gemini-api agent --help\n  Add --dry-run to preview any API call without sending it.",
+		Long:          "Gemini API: Use the Gemini Interactions API and managed-agent platform from the command line.\n\nGet started:\n  Run: gemini-api auth login (or set GEMINI_API_KEY / run: gemini-api configure)\n  Then run a model or managed agent: gemini-api agent --help\n  Add --dry-run to preview any API call without sending it.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -111,6 +112,9 @@ func NewRootCommand() (*cobra.Command, error) {
 	}
 	if err := credentials.InitCredentialsRoot(rootCmd); err != nil {
 		return nil, fmt.Errorf("init credentials: %w", err)
+	}
+	if err := decisions.InitDecisionsRoot(rootCmd); err != nil {
+		return nil, fmt.Errorf("init decisions: %w", err)
 	}
 	if err := environments.InitEnvironmentsRoot(rootCmd); err != nil {
 		return nil, fmt.Errorf("init environments: %w", err)
